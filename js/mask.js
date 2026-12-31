@@ -11,6 +11,10 @@ const Mask = (() => {
 
   const itemBox = it => ({ x0: it.x - 1, x1: it.x + it.w + 1, y0: it.y - it.h * 0.3, y1: it.y + it.h * 0.95 });
 
+  const ruler = document.createElement('canvas').getContext('2d');
+  ruler.font = '100px "AppleMyungjo", "Batang", serif';
+  const charWidth = ch => ruler.measureText(ch).width || 50;
+
   async function readPage(page) {
     const [vx, vy, x1, y1] = page.view;
     const text = await page.getTextContent();
@@ -41,8 +45,15 @@ const Mask = (() => {
       line.chars = [];
       words.forEach((word, n) => word.parts.forEach((it, j) => {
         const all = [...it.str];
-        const cw = it.w / all.length;
-        all.forEach((ch, k) => line.chars.push({ ch, x0: it.x + cw * k, x1: it.x + cw * (k + 1), y: it.y, h: it.h, space: /\s/.test(ch), gap: n > 0 && j === 0 && k === 0 }));
+        // 괄호·숫자·공백은 한글보다 좁으므로 글자 폭을 비례해 나눈다
+        const widths = all.map(charWidth);
+        const unit = it.w / widths.reduce((a, b) => a + b, 0);
+        let x = it.x;
+        all.forEach((ch, k) => {
+          const x0 = x;
+          x += widths[k] * unit;
+          line.chars.push({ ch, x0, x1: x, y: it.y, h: it.h, space: /\s/.test(ch), gap: n > 0 && j === 0 && k === 0 });
+        });
       }));
       line.solid = line.chars.filter(c => !c.space);
       line.text = line.solid.map(c => c.ch).join('');
@@ -90,19 +101,19 @@ const Mask = (() => {
     return students;
   }
 
+  // 반·번호 머리글 아래의 숫자를 읽는다. 학년 칸은 머리글 높이가 어긋난 양식이 있어 같은 줄의 왼쪽 숫자를 쓴다.
   function readId(page) {
     for (const ban of page.items.filter(i => squash(i.str) === '반')) {
-      const line = page.lines.find(l => l.items.includes(ban));
-      const find = t => line.items.find(i => squash(i.str) === t);
-      const grade = find('학년'), num = find('번호');
-      if (!grade || !num) continue;
-      // 가장 높은 학년 줄이 현재 학년
+      const num = page.items.find(i => squash(i.str) === '번호' && i.x > ban.x && Math.abs(i.y - ban.y) <= 3);
+      if (!num) continue;
       let best = null;
-      for (const g of below(page, grade)) {
-        if (!/^[1-6]$/.test(g.str.trim())) continue;
-        const pick = col => below(page, col).find(o => Math.abs(o.y - g.y) <= 3 && /^\d{1,2}$/.test(o.str.trim()));
-        const b = pick(ban), n = pick(num);
-        if (b && n && (!best || +g.str > best.g)) best = { g: +g.str, b: b.str.trim(), n: n.str.trim() };
+      for (const b of below(page, ban)) {
+        if (!/^\d{1,2}$/.test(b.str.trim())) continue;
+        const sameRow = o => Math.abs(o.y - b.y) <= 3;
+        const n = below(page, num).find(o => sameRow(o) && /^\d{1,2}$/.test(o.str.trim()));
+        const g = page.items.filter(o => sameRow(o) && o.x < b.x && /^[1-6]$/.test(o.str.trim())).sort((p, q) => q.x - p.x)[0];
+        // 가장 높은 학년 줄이 현재 학년
+        if (n && g && (!best || +g.str >= best.g)) best = { g: +g.str, b: b.str.trim(), n: n.str.trim() };
       }
       if (best) return `${best.g}${best.b.padStart(2, '0')}${best.n.padStart(2, '0')}`;
     }
@@ -122,6 +133,11 @@ const Mask = (() => {
             if (rest) addName(names, rest);
             else { const next = line.items.slice(i + 1).find(o => !/^[:：]$/.test(o.str.trim())); if (next) addName(names, next.str); }
           }
+          // '성별 : 남'은 주소가 길어 '학생정보' 칸이 밀려도 가린다
+          if (/^성별[:：]?/.test(s)) {
+            const next = s.replace(/^성별[:：]?/, '') ? it : line.items.slice(i + 1).find(o => !/^[:：]$/.test(o.str.trim()));
+            if (next && /[남여]$/.test(squash(next.str))) out.push({ cat: '학생정보', ...itemBox(next) });
+          }
           if (s === '반' || s === '번호') {
             const next = line.items[i + 1];
             if (next && /^\d{1,2}$/.test(next.str.trim()) && next.x - (it.x + it.w) < 60) out.push({ cat: '반·번호', ...itemBox(next) });
@@ -139,13 +155,24 @@ const Mask = (() => {
         }
         for (const m of line.spaced.matchAll(SCHOOL)) if (!NOT_SCHOOL.has(m[1])) schools.add(m[1] + m[2]);
       }
+      // 봉사활동의 '장소 또는 주관기관명': 지역·기관 이름이 드러나므로 칸의 글을 가린다
+      for (const org of page.items.filter(i => /^\((학교|개인)\)/.test(squash(i.str)))) {
+        for (const o of page.items) {
+          const sameRow = Math.abs(o.y - org.y) <= 3 && o.x >= org.x && o.x < org.x + 110 && (o === org || !o.str.trim().startsWith('('));
+          const wrapped = o.y < org.y - 3 && o.y > org.y - 16 && Math.abs(o.x - org.x) < 20 && !/^[(\d]/.test(o.str.trim());
+          if (sameRow || wrapped) out.push({ cat: '봉사 장소·기관', ...itemBox(o) });
+        }
+      }
       // '학생정보' 칸의 값(성명·성별·주민번호·주소)
       const label = page.items.find(i => squash(i.str) === '학생정보');
       if (label) {
         const end = page.items.filter(i => i.y < label.y && /^(\d\.)?(인적·)?학적사항$|^특기사항$/.test(squash(i.str))).sort((a, b) => b.y - a.y)[0];
         const bottom = end ? end.y + end.h : label.y - 45;
+        // 주소가 여러 줄이면 '성명' 줄이 더 위로 올라간다
+        const nameRow = page.items.find(o => /^성명/.test(squash(o.str)) && o.y > label.y);
+        const top = Math.max(label.y + 26, nameRow ? nameRow.y + 3 : 0);
         for (const o of page.items) {
-          if (o.y > bottom && o.y <= label.y + 26 && o.x > label.x + label.w + 10 && !/^(성명|성별|주민등록번호|주소|생년월일|[:：])[:：]?$/.test(squash(o.str)))
+          if (o.y > bottom && o.y <= top && o.x > label.x + label.w + 10 && !/^(성명|성별|주민등록번호|주소|생년월일|[:：])[:：]?$/.test(squash(o.str)))
             out.push({ cat: '학생정보', ...itemBox(o) });
         }
       }
@@ -170,7 +197,10 @@ const Mask = (() => {
       for (let i = line.text.indexOf(word); word && i !== -1; i = line.text.indexOf(word, i + word.length)) {
         const cs = line.solid.slice(i, i + word.length);
         const a = cs[0], z = cs[cs.length - 1];
-        if (z.x1 - a.x0 < word.length * a.h * 1.9 + 6) out.push({ cat: '낱말', x0: a.x0 - 1, x1: z.x1 + 1, y0: line.y - a.h * 0.3, y1: line.y + a.h });
+        // 성을 뺀 이름이 낱말 중간에 나오면 다른 낱말의 일부다
+        const before = line.chars[line.chars.indexOf(a) - 1];
+        if (t.kind === '이름' && before && !a.gap && /[가-힣]/.test(before.ch)) continue;
+        if (z.x1 - a.x0 < word.length * a.h * 1.9 + 6) out.push({ cat: '낱말', x0: a.x0 - a.h * 0.15, x1: z.x1 + a.h * 0.15, y0: line.y - a.h * 0.3, y1: line.y + a.h });
       }
     }
     return out;
