@@ -1,0 +1,67 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; worker-src 'self'; style-src 'self' 'unsafe-inline'; img-src blob: data:; font-src 'self' data: blob:; connect-src 'self' https://api.anthropic.com; form-action 'none'; base-uri 'none'">
+<meta name="referrer" content="no-referrer">
+<title>생기부 점검</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+<header>
+  <h1>생기부 점검</h1>
+  <p>개인정보는 지우고 학번만 남긴 PDF와, 기재요령 점검표를 만듭니다.</p>
+  <p class="badge">PDF는 이 컴퓨터 밖으로 나가지 않습니다. AI 점검을 켤 때만 개인정보를 지운 글자를 Claude API로 보냅니다.</p>
+</header>
+<main>
+<section>
+  <h2><span>1</span>생기부 PDF 넣기</h2>
+  <input type="file" id="file" accept=".pdf,application/pdf">
+  <label id="drop" for="file"><strong>파일 선택 또는 끌어다 놓기</strong><small>나이스에서 PDF로 저장한 파일 · 여러 학생이 한 파일에 있어도 됩니다</small></label>
+  <progress id="bar" hidden></progress>
+  <p id="status" role="status"></p>
+</section>
+
+<section id="step-mask" hidden>
+  <h2><span>2</span>학번과 가림 확인</h2>
+  <p class="help">학번은 학년·반·번호를 읽어 채웁니다. 틀리거나 비어 있으면 고쳐 주세요.</p>
+  <table><thead><tr><th>쪽</th><th>학번</th></tr></thead><tbody id="students"></tbody></table>
+  <div id="chips"></div>
+  <p class="row"><input type="text" id="custom" placeholder="더 가릴 말 (친구 이름 등, 쉼표로 구분)"><button type="button" id="add">추가</button></p>
+  <p class="help">쪽 위에서 <b>끌어서 네모를 그리면</b> 더 가려지고, 파란 테두리 네모를 누르면 지워집니다. 자동으로 못 찾는 것이 있으니 모든 쪽을 확인해 주세요.</p>
+  <div id="pages"></div>
+  <p class="actions"><button type="button" id="save-pdf" class="primary">가린 PDF 내려받기</button></p>
+</section>
+
+<section id="step-check" hidden>
+  <h2><span>3</span>점검하기</h2>
+  <p class="help">규칙 검사(금지어·상호명·영문·문장 끝)는 전송 없이 실행됩니다. 오탈자와 사실 오류까지 보려면 AI 점검을 켜세요.</p>
+  <label class="check"><input type="checkbox" id="use-ai"> AI 점검 함께 하기</label>
+  <div id="ai-box" hidden>
+    <p class="row"><input type="password" id="key" placeholder="Claude API 키 (sk-ant-…)" autocomplete="off" spellcheck="false">
+      <select id="model">
+        <option value="claude-opus-5-6">Claude Opus 5.6 (기본)</option>
+        <option value="claude-sonnet-5-6">Claude Sonnet 5.6 (요금 절반)</option>
+      </select></p>
+    <p class="help">키는 저장하지 않습니다. 요금은 Claude 구독과 별도로 API 계정에 청구됩니다.</p>
+    <details id="sent"><summary>AI에 보낼 글자 보기</summary><pre id="sent-text"></pre></details>
+    <label class="check"><input type="checkbox" id="agree"> 보낼 글자에 개인정보가 없는 것을 확인했고, 학교·교육청 지침상 외부 AI로 보내도 됩니다.</label>
+  </div>
+  <p class="actions"><button type="button" id="run" class="primary">점검 시작</button></p>
+  <p id="check-status" role="status"></p>
+  <div id="results"></div>
+  <p class="actions"><button type="button" id="save-report" class="primary" hidden>점검표 PDF 내려받기</button></p>
+</section>
+</main>
+<footer>자동 가림과 점검 결과는 초안입니다. 최종 확인은 선생님이 해 주세요.</footer>
+
+<script src="vendor/pdfjs/pdf.min.js"></script>
+<script src="js/mask.js"></script>
+<script src="js/rules.js"></script>
+<script src="js/ai.js"></script>
+<script src="js/pdfout.js"></script>
+<script src="js/app.js"></script>
+</body>
+</html>
