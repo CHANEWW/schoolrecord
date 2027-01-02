@@ -18,6 +18,14 @@ const Rules = (() => {
   const SKIP = /인적|학적|출결|수상|자격증|인증/;
   const HEADING = /^\s*[1-9]\.\s*(인적|학적|출결|수상|자격|창의적|교과|독서|자유학기|행동)[^0-9]{0,20}$/;
 
+  // 성적표의 성취도(A~E, P)는 영문 표기가 아님
+  const GRADES = [
+    /(?<=\d\/\d+(?:\.\d+)?(?:\s?\([\d.]+\))?\s+)[A-E](?![A-Za-z])/g, // 67/66.6 D 381
+    /(?<=^|\s)P(?=\s|$)/g, // 이수 여부 P
+    /(?<=^.{0,30}(?:체육|음악|미술).{0,20}\s)[A-E](?=\s*$)/g, // 1 체육 체육 A
+  ];
+  const blankGrades = text => GRADES.reduce((t, re) => t.replace(re, ' '), text);
+
   // pages: [{page, lines}]. 영역 제목을 따라가며 줄마다 영역을 붙인다.
   function sections(pages) {
     let area = '';
@@ -32,8 +40,9 @@ const Rules = (() => {
     for (const row of rows) {
       if (SKIP.test(row.area) || HEADING.test(row.text)) continue;
       const seen = new Set();
+      const text = blankGrades(row.text); // 길이가 같아 위치는 그대로
       for (const [re, severity, reason, fixed] of LIST) {
-        for (const m of row.text.matchAll(re)) {
+        for (const m of text.matchAll(re)) {
           if (seen.has(m[0])) continue;
           seen.add(m[0]);
           const current = row.text.slice(Math.max(0, m.index - 12), m.index + m[0].length + 12);
