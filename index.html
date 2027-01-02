@@ -3,10 +3,11 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; worker-src 'self'; style-src 'self' 'unsafe-inline'; img-src blob: data:; font-src 'self' data: blob:; connect-src 'self'; form-action 'none'; base-uri 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; worker-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' blob: data:; font-src 'self' data: blob:; connect-src 'self'; form-action 'none'; base-uri 'none'">
 <meta name="referrer" content="no-referrer">
 <title>생기부 개인정보 지우기</title>
-<link rel="icon" href="data:,">
+<link rel="icon" type="image/png" href="icon.png">
+<link rel="apple-touch-icon" href="icon.png">
 <link rel="stylesheet" href="css/style.css">
 </head>
 <body>
@@ -58,7 +59,7 @@
   <p class="actions"><button type="button" id="save-report" class="primary" hidden>점검표 PDF 내려받기</button></p>
 </section>
 </main>
-<footer>자동 가림과 점검 결과는 초안입니다. 최종 확인은 선생님이 해 주세요.</footer>
+<footer>자동 가림과 점검 결과는 초안입니다. 최종 확인은 선생님이 해 주세요.<br>Copyright © 2027 과학교사. All rights reserved.</footer>
 
 <script src="vendor/pdfjs/pdf.min.js"></script>
 <script src="js/mask.js"></script>
