@@ -199,7 +199,6 @@
   function studentPages(s) {
     return S.pages.slice(s.first, s.last + 1).map((p, k) => ({ page: k + 1, lines: Mask.cleanLines(p, boxes(s.first + k)) }));
   }
-  const textOf = s => studentPages(s).map(p => `[${p.page}쪽]\n${p.lines.join('\n')}`).join('\n');
 
   function resetCheck() {
     if (!S) return;
@@ -207,58 +206,19 @@
     $('results').replaceChildren();
     $('save-report').hidden = true;
     $('check-status').textContent = '';
-    $('agree').checked = false;
-    if ($('sent').open) showSent();
   }
-  const showSent = () => { $('sent-text').textContent = S ? S.students.map((s, i) => `=== 학생 ${i + 1} ===\n${textOf(s)}`).join('\n\n') : ''; };
-  $('sent').addEventListener('toggle', () => $('sent').open && showSent());
-  $('use-ai').addEventListener('change', e => { $('ai-box').hidden = !e.target.checked; });
 
-  $('run').addEventListener('click', async () => {
-    const useAi = $('use-ai').checked, key = $('key').value.trim(), model = $('model').value;
-    const status = $('check-status');
-    status.className = 'err';
-    if (useAi && !key) { status.textContent = 'API 키를 넣어 주세요.'; return; }
-    if (useAi && !$('agree').checked) { status.textContent = '보낼 글자를 확인하고 확인란에 표시해 주세요.'; return; }
-    status.className = '';
-    const state = S;
-    $('run').disabled = true;
-    const results = [];
-    // 확인한 글자 그대로 쓰도록 시작할 때 한 번에 뽑아 둔다
-    const inputs = state.students.map(s => ({ pages: studentPages(s), text: textOf(s) }));
-    try {
-      for (const [i, s] of state.students.entries()) {
-        status.textContent = `점검 중 ${i + 1}/${state.students.length}${useAi ? ' (AI는 학생마다 1분 안팎 걸릴 수 있습니다)' : ''}`;
-        const rows = Rules.sections(inputs[i].pages);
-        const r = { id: studentLabel(s, i), pages: s.last - s.first + 1, findings: Rules.check(rows), error: '' };
-        if (useAi) {
-          try {
-            const found = await AI.check(key, model, inputs[i].text);
-            const all = rows.map(x => x.text).join('').replace(/\s/g, '');
-            for (const f of found) {
-              if (!all.includes(f.current.replace(/\s/g, ''))) { f.severity = '검토'; f.reason += ' (원문 확인 필요)'; }
-              // 규칙 검사와 겹치면 AI 결과를 남긴다
-              r.findings = r.findings.filter(o => !(o.page === f.page && o.current.replace(/\s/g, '').includes(f.current.replace(/\s/g, ''))));
-            }
-            r.findings.push(...found);
-          } catch (e) { r.error = e.message; }
-        }
-        if (state !== S) return;
-        r.findings.sort((a, b) => a.page - b.page);
-        results.push(r);
-      }
-      state.results = results;
-      showResults(results);
-    } finally {
-      $('run').disabled = false;
-    }
+  $('run').addEventListener('click', () => {
+    S.results = S.students.map((s, i) => {
+      const findings = Rules.check(Rules.sections(studentPages(s))).sort((a, b) => a.page - b.page);
+      return { id: studentLabel(s, i), pages: s.last - s.first + 1, findings };
+    });
+    showResults(S.results);
   });
 
   function showResults(results) {
     const total = results.reduce((a, r) => a + r.findings.length, 0);
-    const failed = results.filter(r => r.error);
-    $('check-status').className = failed.length ? 'err' : '';
-    $('check-status').textContent = `점검 끝 · 확인할 항목 ${total}건` + (failed.length ? ` · AI 점검 실패 ${failed.length}명 (${failed[0].error})` : '');
+    $('check-status').textContent = `점검 끝 · 확인할 항목 ${total}건`;
     $('results').replaceChildren(...results.flatMap(r => {
       const head = el('h3', { textContent: `학번 ${r.id} · ${r.findings.length}건` });
       if (!r.findings.length) return [head, el('p', { className: 'help', textContent: '수정 사항 없음' })];

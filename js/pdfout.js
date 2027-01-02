@@ -35,7 +35,7 @@ const PdfOut = (() => {
     setTimeout(() => URL.revokeObjectURL(a.href), 60000);
   }
 
-  // 점검표: A4 가로를 캔버스에 그린다. students: [{id, pages, findings, error}]
+  // 점검표: A4 가로를 캔버스에 그린다. students: [{id, pages, findings}]
   async function report(students) {
     const W = 1754, H = 1240, M = 70, pages = [];
     const FONT = '"Apple SD Gothic Neo", "Malgun Gothic", "Noto Sans KR", sans-serif';
@@ -98,7 +98,7 @@ const PdfOut = (() => {
     const count = (s, sev) => s.findings.filter(f => f.severity === sev).length;
     await table(['학번', '필수', '검토', '확인할 쪽'], students.map(s => [
       { text: s.id, bold: true }, { text: `${count(s, '필수')}`, color: '#c02626' }, { text: `${count(s, '검토')}`, color: '#9a6b00' },
-      { text: [[...new Set(s.findings.map(f => f.page))].sort((a, b) => a - b).map(p => `${p}/${s.pages}`).join(', ') || '수정 사항 없음', s.error && `AI 점검 실패: ${s.error}`].filter(Boolean).join('\n') },
+      { text: [...new Set(s.findings.map(f => f.page))].sort((a, b) => a - b).map(p => `${p}/${s.pages}`).join(', ') || '수정 사항 없음' },
     ]), [260, 140, 140, 1074]);
 
     let first = true;
